@@ -3,6 +3,9 @@ import subprocess
 import threading 
 import uuid
 import os
+import json
+import yt_dlp
+import html
 
 from flask import Flask, request, jsonify
 
@@ -22,6 +25,7 @@ def create_app(test_config=None):
     )
 
     jobs = {}
+    info = None
 
     if test_config is None:
         app.config.from_pyfile('config.py', silent=True)
@@ -41,6 +45,11 @@ def create_app(test_config=None):
                 text=True,
                 executable='/usr/local/bin/bash'
             )
+
+            ydl_opts = {}
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+              info = ydl.extract_info(url, download=False)
+
             if result.returncode == 0:
               # Split stdout into lines
               lines = result.stdout.strip().splitlines()
@@ -69,7 +78,7 @@ def create_app(test_config=None):
                 "error": str(e)
             }
 
-        email(email_config['to'], "yt-dlp", jobs[job_id]['status'])
+        email(email_config['to'], 'yt-dlp: ' + info.get('title'), jobs[job_id]['status'])
 
     @app.route("/yt-download", methods=["POST"])
     def yt_download():
