@@ -10,7 +10,7 @@ import html
 from flask import Flask, request, jsonify
 
 email_config = {
-  "to": "5166374271@vtext.com"
+  "to": "allegedbanana@gmail.com"
 }
 
 def email(to, subject, body):
@@ -78,7 +78,7 @@ def create_app(test_config=None):
                 "error": str(e)
             }
 
-        email(email_config['to'], 'yt-dlp: ' + info.get('title'), jobs[job_id]['status'])
+        email(email_config['to'], 'yt-dlp, ' + info.get('title'), jobs[job_id]['status'])
 
     @app.route("/yt-download", methods=["POST"])
     def yt_download():
