@@ -1,0 +1,124 @@
+yt_dlp_auto() {
+  local url=""
+  local type="video"
+  local playlist="--no-playlist"
+  local dest="/media/youtube"
+  local max_bitrate=""
+  local manual_format=""
+  local format=""
+
+  show_help() {
+    echo "Usage: yt_dlp_auto -u <url> [options]"
+    echo
+    echo "Options (alphabetical):"
+    echo "  -b <max_bitrate>    Max audio bitrate (e.g., 128k). Applies only to audio downloads"
+    echo "  -d <dest>           Destination directory (default: /media/youtube)"
+    echo "  -h, --help          Show this help message and exit"
+    echo "  -m                  Enable manual format selection"
+    echo "  -p <y|n>            Set to 'y' to allow playlist download (default: 'n')"
+    echo "  -t <type>           Type: 'audio' or 'video' (default: video)"
+    echo "  -u <url>            URL of the video or playlist (required)"
+  }
+
+  # --- Parse arguments manually ---
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -u) url="$2"; shift 2 ;;
+      -t) type="$2"; shift 2 ;;
+      -d) dest="$2"; shift 2 ;;
+      -b) max_bitrate="$2"; shift 2 ;;
+      -p) playlist="$2"; shift 2 ;;
+      -m) manual_format="yes"; shift ;;
+      -h|--help)
+        show_help
+        return 0
+        ;;
+      *)
+        echo "Unknown option: $1"
+        show_help
+        return 1
+        ;;
+    esac
+  done
+
+  # --- Validate URL ---
+  if [[ -z "$url" ]]; then
+    echo "Error: URL is required"
+    show_help
+    return 1
+  fi
+
+  mkdir -p "$dest"
+
+  # --- Automatic format suggestion ---
+  if [[ "$type" == "audio" ]]; then
+    format="bestaudio"
+    [[ -n "$max_bitrate" ]] && format="bestaudio[abr<=${max_bitrate}]"
+  elif [[ "$type" == "video" ]]; then
+    format="bestvideo[height<=1080]+bestaudio"
+  else
+    echo "Unknown type: $type"
+    return 1
+  fi
+
+  if [[ "$playlist" == "y" ]]; then
+    playlist=""
+  fi
+
+  # --- Manual format selection ---
+  if [[ "$manual_format" == "yes" ]]; then
+    echo "Fetching available formats..."
+    mapfile -t formats < <(yt-dlp -F "$url" | awk 'NR>4 {print $0}')  # skip header lines
+
+    echo
+    echo "Available formats:"
+    for i in "${!formats[@]}"; do
+      printf "%3d) %s\n" "$((i+1))" "${formats[i]}"
+    done
+
+    echo
+    echo "Recommended automatic format for $type: $format"
+    read -rp "Enter the number of the format to download (or press Enter to use automatic): " choice
+
+    if [[ -n "$choice" ]]; then
+      if ! [[ "$choice" =~ ^[0-9]+$ ]] || (( choice < 1 || choice > ${#formats[@]} )); then
+        echo "Invalid selection, using automatic format."
+      else
+        # Extract the format code (first column)
+        format_code=$(echo "${formats[$((choice-1))]}" | awk '{print $1}')
+        format="$format_code"
+      fi
+    fi
+  fi
+
+  echo "Downloading $type format: $format → $dest"
+  yt-dlp --remote-components ejs:github --cookies "$HOME"/cookies.txt "$playlist" -f "$format" -o "$dest/%(channel)s %(title)s.%(ext)s" "$url" || {
+  #yt-dlp -x --audio-format opus --audio-quality 0 --merge-output-format webm --cookies "$HOME"/cookies.txt "$playlist" -f "$format" -o "$dest/%(channel)s %(title)s.%(ext)s" "$url" || {
+  #yt-dlp "$playlist" -f "$format" -o "$dest/%(uploader)s %(title)s.%(ext)s" "$url" || {
+    echo "Download failed"
+    return 1
+  }
+
+  echo "Download complete!"
+
+
+  file=$(find "$dest" -type f -exec stat -f '%m %N' {} + | sort -n | tail -1 | cut -d' ' -f2-)
+  file_base=$(basename "$file")
+
+  file_base_new=$(
+    echo "$file_base" \
+    | sed 's/[\\/:*?"<>|（）()［］【】「」『』‘’“”¡!¿?：;，、—–…·•%#@+=&$^]//g' \
+    | sed 's/[[:space:]]\+/ /g' \
+    | sed 's/^ *//;s/ *$//' \
+    | sed 's/ *- */ - /g' \
+    | sed 's/  */ /g'
+  )
+
+  file_dir=$(dirname "$file")
+
+  if [[ "$file_base" != "$file_base_new" ]]; then
+    echo "Renaming: '$file_base' -> '$file_base_new'"
+    mv -i -- "$file" "$file_dir/$file_base_new"
+    #ffmpeg -i "/media/youtube/$file_base_new" -c copy "/media/youtube/$file_base_new.webm"
+  fi
+}

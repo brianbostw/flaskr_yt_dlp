@@ -10,7 +10,7 @@ import html
 from flask import Flask, request, jsonify
 
 email_config = {
-  "to": "allegedbanana@gmail.com"
+  "to": ""
 }
 
 def email(to, subject, body):
